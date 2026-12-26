@@ -23,6 +23,13 @@ async function sha(s) {
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("").slice(0, 24);
 }
 
+// Uma página antiga ainda aberta não pode voltar a um ano já fechado nem apagar o arquivo.
+function recua(atual, novo) {
+  if (!atual || !atual.ano) return false;
+  if (!novo || !(novo.ano >= atual.ano)) return true;
+  return Object.keys(atual.arquivo || {}).some((ano) => !(novo.arquivo || {})[ano]);
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
@@ -73,6 +80,8 @@ export default {
       if (!env.PIN) return json({ error: "PIN não configurado no servidor" }, 500);
       if (!body || String(body.pin) !== String(env.PIN)) return json({ error: "PIN errado" }, 403);
       if (typeof body.data === "undefined") return json({ error: "sem dados" }, 400);
+      const atual = JSON.parse((await env.CONTA.get("conta")) || "null");
+      if (recua(atual, body.data)) return json({ error: "dados desatualizados" }, 409);
       await env.CONTA.put("conta", JSON.stringify(body.data));
       return json({ ok: true });
     }
