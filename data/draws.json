@@ -1,5 +1,22 @@
 [
   {
+    "date": "2026-12-25",
+    "nums": [
+      7,
+      16,
+      27,
+      39,
+      41
+    ],
+    "stars": [
+      1,
+      3
+    ],
+    "has_winner": false,
+    "jackpot": null,
+    "prizes": {}
+  },
+  {
     "date": "2026-12-22",
     "nums": [
       3,
