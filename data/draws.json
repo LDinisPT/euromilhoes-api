@@ -13,8 +13,61 @@
       3
     ],
     "has_winner": false,
-    "jackpot": null,
-    "prizes": {}
+    "jackpot": 53926034.0,
+    "prizes": {
+      "5-2": {
+        "prize": 53926034.0,
+        "winners": 0
+      },
+      "5-1": {
+        "prize": 189424.68,
+        "winners": 0
+      },
+      "5-0": {
+        "prize": 12649.04,
+        "winners": 4
+      },
+      "4-2": {
+        "prize": 1313.28,
+        "winners": 6
+      },
+      "4-1": {
+        "prize": 98.83,
+        "winners": 75
+      },
+      "3-2": {
+        "prize": 61.51,
+        "winners": 146
+      },
+      "4-0": {
+        "prize": 32.83,
+        "winners": 180
+      },
+      "2-2": {
+        "prize": 15.04,
+        "winners": 1808
+      },
+      "3-1": {
+        "prize": 10.62,
+        "winners": 2986
+      },
+      "3-0": {
+        "prize": 8.71,
+        "winners": 6467
+      },
+      "1-2": {
+        "prize": 7.08,
+        "winners": 9028
+      },
+      "2-1": {
+        "prize": 5.37,
+        "winners": 37889
+      },
+      "2-0": {
+        "prize": 3.89,
+        "winners": 81637
+      }
+    }
   },
   {
     "date": "2026-12-22",
