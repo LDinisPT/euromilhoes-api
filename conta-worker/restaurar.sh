@@ -12,7 +12,7 @@ echo "→ A obter o backup mais recente do GitHub..."
 git pull --quiet || true
 
 echo "→ A validar o backup..."
-py -3 -c "import json; d=json.load(open('data/conta-backup.json',encoding='utf-8')); assert isinstance(d,dict) and 'membros' in d and d.get('cells'); print('  Backup OK:', len([m for m in d['membros'] if m.strip()]),'socios,', len(d['cells']),'pagamentos')"
+py -3 -c "import json; d=json.load(open('data/conta-backup.json',encoding='utf-8')); assert isinstance(d,dict) and 'membros' in d and (d.get('cells') or d.get('arquivo')); print('  Backup OK:', len([m for m in d['membros'] if m.strip()]),'socios,', len(d['cells']),'pagamentos')"
 
 echo "→ A repor na nuvem..."
 ( cd conta-worker && wrangler kv key put --binding CONTA conta --path ../data/conta-backup.json --remote )

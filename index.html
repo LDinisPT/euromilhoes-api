@@ -243,6 +243,7 @@ footer{border-top:1px solid var(--border);padding:18px 0;text-align:center;font-
 .conta-in:focus{background:rgba(245,200,66,0.12);}
 .conta-name{width:110px;text-align:left;padding-left:8px;color:var(--text);}
 .conta-cell{width:56px;color:var(--muted);}
+.conta-ano{background:var(--dark3);border:1px solid var(--border);border-radius:6px;color:var(--gold);font-family:'DM Mono',monospace;font-size:12px;padding:3px 6px;cursor:pointer;}
 .conta-calc{padding:6px 4px;color:var(--muted);}
 .conta-tbl tr.emcaixa td,.conta-tbl tr.emcaixa th{background:rgba(34,197,94,0.06);color:var(--green);font-weight:600;}
 .conta-tbl tr.emcaixa td{color:var(--green);}
@@ -535,12 +536,12 @@ footer{border-top:1px solid var(--border);padding:18px 0;text-align:center;font-
     💶 Contabilidade do grupo, guardada <strong>na nuvem</strong>. Toda a gente vê; só quem tem <strong>PIN</strong> altera. O <strong>Em Caixa</strong> calcula-se sozinho: A transitar + Prémios + Quotas − Apostas − Convívios.
   </div>
 
-  <div class="section-label" style="margin:0 0 8px;">Resumo mensal · <span id="contaAno">2026</span></div>
+  <div class="section-label" style="margin:0 0 8px;">Resumo mensal · <select id="contaAno" class="conta-ano" onchange="contaSetAno(this.value)" aria-label="Ano da Conta"></select></div>
   <div class="conta-scroll"><table class="conta-tbl" id="contaFin"></table></div>
 
   <div class="section-label" style="margin:22px 0 8px;">Sócios · datas de pagamento (10 €/mês)</div>
   <div class="conta-scroll"><table class="conta-tbl" id="contaMembros"></table></div>
-  <div style="text-align:center;margin-top:10px;"><button class="ta-fbtn" id="contaBtnAdd" onclick="contaAddMembro()" style="display:none;">+ Adicionar sócio</button></div>
+  <div style="text-align:center;margin-top:10px;"><button class="ta-fbtn" id="contaBtnAdd" onclick="contaAddMembro()" style="display:none;">+ Adicionar sócio</button> <button class="ta-fbtn" id="contaBtnFechar" onclick="contaFecharAno()" style="display:none;"></button></div>
 </div>
 
 <footer id="footerInfo">Apenas entretenimento · Linha Vida 1414</footer>
@@ -905,7 +906,7 @@ const TURNO_A={nums:[7,21,35,37,45],stars:[2,4,5,6]};
 const TA_PAIRS=(function(){const p=[],s=TURNO_A.stars;for(let i=0;i<s.length;i++)for(let j=i+1;j<s.length;j++)p.push([s[i],s[j]]);return p;})(); // 6 pares de estrelas
 const TA_COST=TA_PAIRS.length*2.5; // €15 por sorteio
 const MESES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
-let taYear="2026",taFilter="todos";
+let taYear=String(new Date().getFullYear()),taFilter="todos";
 
 function taSetYear(y){taYear=y;buildTurnoA();}
 function taSetFilter(f){taFilter=f;document.getElementById("taFiltAll").classList.toggle("active",f==="todos");document.getElementById("taFiltWon").classList.toggle("active",f==="premiados");buildTurnoA();}
@@ -1004,10 +1005,10 @@ function buildTurnoA(){
     TURNO_A.nums.map(n=>`<div class="ball">${n}</div>`).join("")+`<span class="sep">★</span>`+
     TURNO_A.stars.map(s=>`<div class="ball star-b">${s}</div>`).join("");
 
-  // Seletor de ano (anos com sorteios) — preenche uma vez
+  // Seletor de ano (anos com sorteios + o corrente)
   const sel=document.getElementById("taYear");
-  if(sel&&!sel.options.length){
-    const anos=[...new Set([...dateMap.keys()].map(d=>d.slice(0,4)))].sort().reverse();
+  if(sel){
+    const anos=[...new Set([taYear,String(new Date().getFullYear()),...[...dateMap.keys()].map(d=>d.slice(0,4))])].sort().reverse();
     sel.innerHTML=anos.map(a=>`<option value="${a}"${a===taYear?" selected":""}>${a}</option>`).join("");
   }
 
@@ -1024,9 +1025,9 @@ function buildTurnoA(){
   const premiados=draws.filter(d=>d.ganho>0).length;
   const semValor=draws.some(d=>d.premiado&&!d.temValor);
   // Saldo em Caixa = dinheiro real do turno (Em Caixa da Conta, mês corrente). Requer dados da nuvem.
-  const temConta=conta&&conta.membros&&(parseInt(taYear)===conta.ano);
+  const contaTA=contaDoAno(taYear);
   let saldo,saldoLbl;
-  if(temConta){const now=new Date();const mi=(now.getFullYear()===conta.ano)?now.getMonth():11;saldo=contaEmCaixa(mi);saldoLbl="Em Caixa";}
+  if(contaTA){const now=new Date();const mi=(now.getFullYear()===contaTA.ano)?now.getMonth():11;saldo=contaEmCaixa(mi,contaTA);saldoLbl="Em Caixa";}
   else{saldo=ganho-custo;saldoLbl="Saldo";}
 
   document.getElementById("taStats").innerHTML=`
@@ -1125,14 +1126,32 @@ const CONTA_SEED={
 };
 const QUOTA=10; // € por sócio por mês
 const CONTA_URL="https://euromilhoes-conta.luisfmdinis.workers.dev";
-let conta=null,contaPin=null,contaEditMode=false;
+// contaDoc = tudo o que está na nuvem: ano corrente no topo + arquivo:{"2026":{ano,membros,cells,fin},...}
+// conta    = o ano que se está a ver (o próprio contaDoc ou um dos arquivados)
+let contaDoc=null,conta=null,contaAnoNuvem=null,contaPin=null,contaEditMode=false;
+function contaDoAno(ano){
+  if(!contaDoc||!contaDoc.membros)return null;
+  return +ano===contaDoc.ano?contaDoc:((contaDoc.arquivo||{})[ano]||null);
+}
+function contaCarregar(doc){  // quem está a ver um ano arquivado continua nele; os outros vão para o corrente
+  const ver=conta!==contaDoc?conta.ano:null;
+  contaDoc=doc;contaAnoNuvem=doc.ano;
+  if(!contaDoc.cells)contaDoc.cells={};
+  conta=contaDoAno(ver)||contaDoc;
+}
+function contaSetAno(ano){conta=contaDoAno(ano)||contaDoc;renderConta();}
 function cNum(v){const n=parseFloat(String(v).replace(",","."));return isNaN(n)?0:n;}
-function contaCacheLocal(){localStorage.setItem("ta_conta_v1",JSON.stringify(conta));}
-function contaQuotas(i){let c=0;for(let r=0;r<conta.membros.length;r++)if((conta.cells[r+"-"+i]||"").trim())c++;return c*QUOTA;}
+function contaCacheLocal(){if(contaEditMode)return;localStorage.setItem("ta_conta_v1",JSON.stringify(contaDoc));}
+function contaQuotas(i,a=conta){let c=0;for(let r=0;r<a.membros.length;r++)if((a.cells[r+"-"+i]||"").trim())c++;return c*QUOTA;}
 function contaPago(r){let c=0;for(let i=0;i<12;i++)if((conta.cells[r+"-"+i]||"").trim())c++;return c*QUOTA;}
-function contaApostas(i){return taDrawDaysInMonth(conta.ano,i)*15;} // sorteios do mês × €15
-function contaTransitar(i){return i===0?cNum(conta.fin.transitar[0]):contaEmCaixa(i-1);}
-function contaEmCaixa(i){return contaTransitar(i)+cNum(conta.fin.receitas[i])+contaQuotas(i)-contaApostas(i)-cNum(conta.fin.conv[i]);}
+function contaApostas(i,a=conta){return taDrawDaysInMonth(a.ano,i)*15;} // sorteios do mês × €15
+// Janeiro herda o Em Caixa de dezembro do ano arquivado (acerta-se sozinho se 2026 for corrigido depois)
+function contaTransitar(i,a=conta){
+  if(i>0)return contaEmCaixa(i-1,a);
+  const ant=contaDoAno(a.ano-1);
+  return ant?contaEmCaixa(11,ant):cNum(a.fin.transitar[0]);
+}
+function contaEmCaixa(i,a=conta){return contaTransitar(i,a)+cNum(a.fin.receitas[i])+contaQuotas(i,a)-contaApostas(i,a)-cNum(a.fin.conv[i]);}
 
 function recomputeConta(){
   for(let i=0;i<12;i++){
@@ -1151,13 +1170,18 @@ function contaButtons(){
   document.getElementById("contaBtnSave").style.display=contaEditMode?"":"none";
   document.getElementById("contaBtnCancel").style.display=contaEditMode?"":"none";
   document.getElementById("contaBtnAdd").style.display=contaEditMode?"":"none";
+  // Fechar ano: só a editar, no ano corrente da Conta, e a partir de dezembro desse ano
+  const bf=document.getElementById("contaBtnFechar");
+  bf.textContent=`📦 Fechar ${contaDoc.ano} / Começar ${contaDoc.ano+1}`;
+  bf.style.display=contaEditMode&&conta===contaDoc&&new Date()>=new Date(contaDoc.ano,11,1)?"":"none";
 }
 
 function renderConta(){
   if(!conta)return;
-  document.getElementById("contaAno").textContent=conta.ano;
+  const anos=[contaDoc.ano,...Object.keys(contaDoc.arquivo||{}).map(Number)].sort((a,b)=>b-a);
+  document.getElementById("contaAno").innerHTML=anos.map(a=>`<option value="${a}"${a===conta.ano?" selected":""}>${a}</option>`).join("");
   const dis=contaEditMode?"":"disabled";
-  const inputRow=(key,lbl)=>{let s=`<tr><th class="rub">${lbl}</th>`;for(let i=0;i<12;i++){if(key==="transitar"&&i>0)s+=`<td><span class="conta-calc" id="c-trans-${i}"></span></td>`;else s+=`<td class="euroin"><span class="eu">€</span><input class="conta-in" type="number" step="0.01" ${dis} value="${conta.fin[key][i]||0}" data-k="${key}" data-i="${i}"></td>`;}return s+"</tr>";};
+  const inputRow=(key,lbl)=>{let s=`<tr><th class="rub">${lbl}</th>`;for(let i=0;i<12;i++){if(key==="transitar"&&(i>0||contaDoAno(conta.ano-1)))s+=`<td><span class="conta-calc" id="c-trans-${i}"></span></td>`;else s+=`<td class="euroin"><span class="eu">€</span><input class="conta-in" type="number" step="0.01" ${dis} value="${conta.fin[key][i]||0}" data-k="${key}" data-i="${i}"></td>`;}return s+"</tr>";};
   const calcRow=(lbl,pref,cls)=>{let s=`<tr class="${cls||''}"><th class="rub">${lbl}</th>`;for(let i=0;i<12;i++)s+=`<td><span class="conta-calc" id="${pref}-${i}"></span></td>`;return s+"</tr>";};
   let h="<thead><tr><th class='rub'>Rubrica</th>"+CMESES_N.map(m=>`<th>${m}</th>`).join("")+"</tr></thead><tbody>";
   h+=inputRow("transitar","A transitar")+inputRow("receitas","Prémios")+calcRow("Quotas","c-quotas")+calcRow("Apostas","c-apostas")+inputRow("conv","Convívios")+calcRow("Em Caixa","c-emc","emcaixa")+"</tbody>";
@@ -1185,7 +1209,7 @@ function renderConta(){
 
 async function contaPreload(){  // carrega a Conta em memória (para o Saldo do Turno A)
   if(conta)return;
-  try{const r=await fetch(CONTA_URL,{cache:"no-store"});if(r.ok){const d=await r.json();if(d){conta=d;if(!conta.cells)conta.cells={};contaCacheLocal();}}}catch(e){}
+  try{const r=await fetch(CONTA_URL,{cache:"no-store"});if(r.ok){const d=await r.json();if(d&&!conta){contaCarregar(d);contaCacheLocal();}}}catch(e){}
   if(conta&&document.getElementById("pageTurnoA").style.display!=="none")buildTurnoA();
 }
 async function contaAbrir(){
@@ -1193,9 +1217,8 @@ async function contaAbrir(){
   contaStatus("☁ A ligar à nuvem...","");
   let cloud=null;
   try{const r=await fetch(CONTA_URL,{cache:"no-store"});if(r.ok)cloud=await r.json();}catch(e){}
-  if(cloud){conta=cloud;contaCacheLocal();contaStatus("☁ Guardado na nuvem · leitura","ok");}
-  else{conta=JSON.parse(localStorage.getItem("ta_conta_v1")||"null")||JSON.parse(JSON.stringify(CONTA_SEED));contaStatus("⚠ Sem ligação — a mostrar cópia local","err");}
-  if(!conta.cells)conta.cells={};
+  if(cloud){contaCarregar(cloud);contaCacheLocal();contaStatus("☁ Guardado na nuvem · leitura","ok");}
+  else{contaCarregar(JSON.parse(localStorage.getItem("ta_conta_v1")||"null")||JSON.parse(JSON.stringify(CONTA_SEED)));contaStatus("⚠ Sem ligação — a mostrar cópia local","err");}
   renderConta();
 }
 function contaEditar(){
@@ -1207,14 +1230,32 @@ function contaEditar(){
 async function contaGuardar(){
   contaStatus("A guardar na nuvem...","");
   try{
-    const r=await fetch(CONTA_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin:contaPin,data:conta})});
+    // Se entretanto alguém fechou o ano noutro telemóvel, gravar daqui apagava o arquivo
+    const rn=await fetch(CONTA_URL,{cache:"no-store"});
+    if(!rn.ok)throw new Error();
+    const nuvem=await rn.json();
+    if(nuvem&&nuvem.ano!==contaAnoNuvem){contaStatus(`✕ Não gravou: a nuvem já está em ${nuvem.ano}. Carrega em ✕ para atualizar e repete a alteração.`,"err");return;}
+    const r=await fetch(CONTA_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin:contaPin,data:contaDoc})});
     if(r.status===403){contaStatus("✕ PIN errado — não gravou. Carrega em Editar e tenta outra vez.","err");contaPin=null;return;}
+    if(r.status===409){contaStatus("✕ Não gravou: a nuvem tem dados mais recentes. Carrega em ✕ para atualizar e repete a alteração.","err");return;}
     if(!r.ok)throw new Error();
-    contaEditMode=false;renderConta();contaStatus("✔ Guardado na nuvem!","ok");
+    contaAnoNuvem=contaDoc.ano;contaEditMode=false;renderConta();contaStatus("✔ Guardado na nuvem!","ok");
   }catch(e){contaStatus("⚠ Falha a guardar — verifica a internet e tenta de novo.","err");}
 }
-function contaCancelar(){contaEditMode=false;contaPin=null;conta=null;contaAbrir();}
+function contaCancelar(){contaEditMode=false;contaPin=null;contaAbrir();}
 function contaAddMembro(){conta.membros.push("");renderConta();}
+function contaFecharAno(){
+  const {arquivo,...fechado}=contaDoc,novo=fechado.ano+1,saldo=contaEmCaixa(11,contaDoc);
+  if(!confirm(`Fechar ${fechado.ano} e começar ${novo}?\n\n• ${fechado.ano} fica guardado e podes consultá-lo no seletor de ano\n• ${novo} abre limpo, com os mesmos sócios\n• Passam ${fmtPrize(saldo)} para janeiro\n\nSó fica gravado quando carregares em Guardar.`))return;
+  const zeros=()=>Array(12).fill(0);
+  contaDoc={
+    ano:novo,membros:[...fechado.membros],cells:{},
+    fin:{transitar:[saldo,...Array(11).fill(0)],receitas:zeros(),desp:zeros(),conv:zeros()},
+    arquivo:{...arquivo,[fechado.ano]:fechado}
+  };
+  conta=contaDoc;renderConta();
+  contaStatus(`✏ ${novo} pronto — carrega em Guardar para gravar (ou ✕ para desistir)`,"edit");
+}
 
 // ── CHAVES PESSOAIS (privado, neste telemóvel) ──
 let chaves=JSON.parse(localStorage.getItem("eurom_chaves")||"[]");

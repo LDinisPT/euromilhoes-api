@@ -21,7 +21,7 @@ jobs:
       - name: Descarregar e validar a Conta
         run: |
           curl -s -m 30 "https://euromilhoes-conta.luisfmdinis.workers.dev" -o /tmp/conta.json || true
-          if python3 -c "import json; d=json.load(open('/tmp/conta.json')); assert isinstance(d,dict) and 'membros' in d and d.get('cells')" 2>/dev/null; then
+          if python3 -c "import json; d=json.load(open('/tmp/conta.json')); assert isinstance(d,dict) and 'membros' in d and (d.get('cells') or d.get('arquivo'))" 2>/dev/null; then
             cp /tmp/conta.json data/conta-backup.json
             echo "Backup válido: $(python3 -c "import json;d=json.load(open('/tmp/conta.json'));print(len(d['cells']),'pagamentos')")"
           else
