@@ -808,7 +808,9 @@ function cartaoHTML(r){
   return `<div class="ct" data-r="${r}"><button class="cab" aria-expanded="${aberto}"><span>${esc(nome)||"Lugar livre"}</span>${rot}</button><div class="fr">${furos}</div>${datas}</div>`;
 }
 function contaCartoes(){
-  const todos=conta.membros.map((n,r)=>r),com=todos.filter(r=>(conta.membros[r]||"").trim());
+  const nome=r=>(conta.membros[r]||"").trim();
+  // por ordem alfabética só no ecrã: os pagamentos estão ligados ao lugar (r), que não muda. Lugares livres no fim.
+  const todos=conta.membros.map((n,r)=>r).sort((a,b)=>!nome(a)-!nome(b)||nome(a).localeCompare(nome(b),"pt")||a-b),com=todos.filter(nome);
   const lista=rs=>rs.map(cartaoHTML).join(""),dev=com.filter(r=>divida(r).length),ok=com.filter(r=>!divida(r).length);
   const total=dev.reduce((t,r)=>t+divida(r).length,0);
   const dica=`<p class="nota">${total?`Ao todo faltam ${euros(total)}. `:""}Toca num cartão para ver as datas em que pagou.</p>`;
