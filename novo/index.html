@@ -29,6 +29,9 @@ h1,h2,.big,.lt{font-family:'Big Shoulders Display',sans-serif}
 .topo button{min-height:40px;padding:0 12px;border-radius:5px;background:var(--quadro);font-size:14px;font-weight:600;white-space:nowrap}
 .topo button:disabled{opacity:.7}
 
+.aj{background:var(--cartao);padding:16px 20px;font-size:15px}
+.aj b{font-size:17px}.aj p{margin-top:6px}.aj ol{margin:8px 0 0 20px}.aj li{margin-bottom:4px}
+
 /* o quadro */
 .bd{background:var(--quadro);color:#fff;padding:24px 20px}
 .bd.luz{display:grid;grid-template-columns:74px minmax(0,1fr);gap:18px;align-items:center}
@@ -171,6 +174,12 @@ footer{padding:4px 20px 26px;color:var(--suave);font-size:14px}
   <button id="btnNotif" onclick="toggleNotif()" hidden>Ativar avisos</button>
   <button id="btnRefresh" onclick="manualRefresh()">Atualizar</button>
 </header>
+<div class="aj" id="ajudaIphone" hidden>
+  <b>Avisos no iPhone</b>
+  <p>Só funcionam com a app no ecrã principal:</p>
+  <ol><li>No Safari, toca em Partilhar (o quadrado com a seta para cima).</li><li>Escolhe Adicionar ao ecrã principal.</li><li>Abre a app pelo ícone novo e toca em Ativar avisos.</li></ol>
+  <p>Precisa do iOS 16.4 ou mais recente. As chaves que guardaste aqui não passam para lá: tens de as juntar outra vez.</p>
+</div>
 <main>
 <section id="pageTurnoA">
   <div id="taQuadro" aria-live="polite"></div>
@@ -632,27 +641,50 @@ async function manualRefresh(){
 const VAPID_PUBLIC="BDZuFg-TMyPKbEJ5AYu_I_JkoWYFhUcTxBhgMAxGLSFC84kudQiNT4TagtimM6Xpf27c5NCiBbtwEkMxxqgAfnI";
 let swReg=null;
 function b64ToUint8(b64){const pad="=".repeat((4-b64.length%4)%4);const s=(b64+pad).replace(/-/g,"+").replace(/_/g,"/");const raw=atob(s);return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)));}
+const temPush=()=>"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
+// No iPhone e no iPad só há avisos com a app instalada no ecrã principal.
+const iphoneSemApp=()=>(/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1))&&!navigator.standalone;
+const DIA_MS=864e5;
 async function initNotif(){
-  if(PREVIA||!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window))return;
+  if(PREVIA)return;
+  if(!temPush()){if(iphoneSemApp()){$("btnNotif").hidden=false;setNotifBtn("off");$("btnNotif").setAttribute("aria-expanded","false");$("btnNotif").setAttribute("aria-controls","ajudaIphone");}return;}
   $("btnNotif").hidden=false;
   try{
     swReg=await navigator.serviceWorker.register("sw.js");
-    setNotifBtn(await swReg.pushManager.getSubscription()?"on":(Notification.permission==="denied"?"denied":"off"));
-  }catch(e){setNotifBtn(Notification.permission==="denied"?"denied":"off");}
+    setNotifBtn(await renovaAvisos()?"on":(Notification.permission==="denied"?"denied":"off"));
+  }catch(e){console.warn("Avisos:",e);setNotifBtn(Notification.permission==="denied"?"denied":"off");}
 }
 function setNotifBtn(state){$("btnNotif").textContent={on:"Avisos ligados",denied:"Avisos bloqueados",off:"Ativar avisos"}[state];}
+async function subscreve(){
+  await navigator.serviceWorker.ready;
+  return swReg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64ToUint8(VAPID_PUBLIC)});
+}
+async function registaAvisos(sub){
+  const r=await fetch(CONTA_URL+"/push/subscribe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(sub)});
+  if(!r.ok)throw new Error("registo dos avisos: "+r.status);
+  guarda.setItem("eurom_avisos",JSON.stringify({endpoint:sub.endpoint,em:Date.now()}));
+}
+// Quem já aceitou os avisos fica sempre registado, mesmo que o telemóvel ou o servidor tenham perdido o registo.
+// Devolve true se este aparelho está registado.
+async function renovaAvisos(){
+  let sub=await swReg.pushManager.getSubscription();
+  if(Notification.permission!=="granted")return false;
+  if(!sub)sub=await subscreve();
+  let ult={};try{ult=JSON.parse(guarda.getItem("eurom_avisos"))||{};}catch(e){}
+  if(ult.endpoint===sub.endpoint&&Date.now()-ult.em<DIA_MS)return true;
+  try{await registaAvisos(sub);}catch(e){console.warn("Avisos:",e);return ult.endpoint===sub.endpoint;} // sem rede: tenta na próxima abertura
+  return true;
+}
 async function toggleNotif(){
+  if(!temPush()){const a=$("ajudaIphone");a.hidden=!a.hidden;$("btnNotif").setAttribute("aria-expanded",!a.hidden);return;}
   if(!swReg){try{swReg=await navigator.serviceWorker.register("sw.js");}catch(e){alert("Não consegui preparar as notificações neste dispositivo.");return;}}
-  const existing=await swReg.pushManager.getSubscription();
-  if(existing){alert("Já estás a receber avisos neste dispositivo.");return;}
   const perm=await Notification.requestPermission();
   if(perm!=="granted"){setNotifBtn(perm==="denied"?"denied":"off");if(perm==="denied")alert("As notificações estão bloqueadas. Ativa-as nas definições do site (o cadeado ao lado do endereço).");return;}
   try{
-    const sub=await swReg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64ToUint8(VAPID_PUBLIC)});
-    const r=await fetch(CONTA_URL+"/push/subscribe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(sub)});
-    if(!r.ok)throw new Error();
-    setNotifBtn("on");alert("Avisos ativados! Vais receber uma notificação a cada sorteio novo.");
-  }catch(e){setNotifBtn("off");alert("Não consegui ativar os avisos. Tenta de novo.");}
+    const antes=await swReg.pushManager.getSubscription();
+    await registaAvisos(antes||await subscreve());
+    setNotifBtn("on");alert(antes?"Os avisos estão ligados neste dispositivo.":"Avisos ativados! Vais receber uma notificação a cada sorteio novo.");
+  }catch(e){console.warn("Avisos:",e);setNotifBtn("off");alert("Não consegui ativar os avisos. Tenta de novo.");}
 }
 
 // ── DADOS ──
