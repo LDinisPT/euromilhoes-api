@@ -288,7 +288,7 @@ footer{padding:4px 20px 26px;color:var(--suave);font-size:14px}
 <footer><p id="updateText">A verificar sorteios recentes...</p><p>Só para entretenimento. Linha Vida: 1414.</p></footer>
 </div>
 <nav class="nav" aria-label="Menu"><div>
-  <button data-p="turnoa" onclick="setPage('turnoa')">Turno A</button><button data-p="conta" onclick="setPage('conta')">Caixa</button><button data-p="ferramentas" onclick="setPage(ferramenta)">Ferramentas</button>
+  <button data-p="turnoa" onclick="setPage('turnoa')">Turno A</button><button data-p="conta" onclick="setPage('conta')">Tesouraria</button><button data-p="ferramentas" onclick="setPage(ferramenta)">Ferramentas</button>
 </div></nav>
 <script>
 // ── PRÉVIA: bloqueia qualquer gravação para fora (Conta e avisos) ──
@@ -734,7 +734,7 @@ function contaStatus(txt,cls){const s=$("contaStatus");s.textContent=txt;s.class
 function contaNumeros(){  // tudo o que é calculado: quadro, mês e resumo
   const i=contaMes,anos=[contaDoc.ano,...Object.keys(contaDoc.arquivo||{}).map(Number)].sort((a,b)=>b-a);
   $("contaQuadro").innerHTML=`<div class="lin"><select class="sel" onchange="contaSetMes(this.value)" aria-label="Mês">${MESES.map((m,k)=>`<option value="${k}"${k===i?" selected":""}>${cap(m)}</option>`).join("")}</select>
-    <select class="sel" onchange="contaSetAno(this.value)" aria-label="Ano da Caixa">${anos.map(a=>`<option${a===conta.ano?" selected":""}>${a}</option>`).join("")}</select></div>
+    <select class="sel" onchange="contaSetAno(this.value)" aria-label="Ano da Tesouraria">${anos.map(a=>`<option${a===conta.ano?" selected":""}>${a}</option>`).join("")}</select></div>
     <div class="big xl num">${fmtPrize(contaEmCaixa(i))}</div><p>${i>contaLimite()?"Previsto em caixa no fim de":"Em caixa em"} ${MESES[i]}. Vinham ${fmtPrize(contaTransitar(i))} de trás.</p>`;
   const conv=cNum(conta.fin.conv[i]),men=v=>v?"− "+fmtPrize(v):fmtPrize(0),mais=v=>v?"+ "+fmtPrize(v):fmtPrize(0);
   $("contaMesRes").innerHTML=`<div>Quotas<b>${mais(contaQuotas(i))}</b></div><div>Prémios<b>${mais(cNum(conta.fin.receitas[i]))}</b></div><div>Apostas<b>${men(contaApostas(i))}</b></div><div>Convívios<b>${men(conv)}</b></div>`;
@@ -818,13 +818,13 @@ async function contaAbrir(){
 }
 function contaEditar(){
   if(!conta)return;
-  const p=prompt("PIN para editar a Caixa:");if(!p)return;
+  const p=prompt("PIN para editar a Tesouraria:");if(!p)return;
   contaPin=p;contaEditMode=true;contaMexeu=false;picados=new Set();cartaoAberto=null;renderConta();
   contaStatus("A editar. No fim, guarda.");window.scrollTo(0,0);
 }
 async function contaGuardar(){
   if(PREVIA){contaStatus("É a prévia: não grava.");return;}
-  if(!contaPin){contaPin=prompt("PIN para guardar a Caixa:");if(!contaPin)return;}
+  if(!contaPin){contaPin=prompt("PIN para guardar a Tesouraria:");if(!contaPin)return;}
   contaStatus("A guardar...");
   try{
     // Se entretanto alguém fechou o ano noutro telemóvel, gravar daqui apagava o arquivo
