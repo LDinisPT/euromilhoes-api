@@ -153,11 +153,14 @@ button.ln:focus-visible{outline:3px solid #2f6fed}
 .vz{padding:18px;background:var(--papel);border-radius:8px;color:var(--suave)}
 textarea.cp{min-height:92px;text-transform:uppercase;font-size:18px;letter-spacing:.04em}
 footer{padding:4px 20px 26px;color:var(--suave);font-size:14px}
+.fer{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--escuro);padding:4px 12px 0}
+.fer button{min-height:46px;border-radius:8px 8px 0 0;color:var(--claro);font-weight:600}
+.fer [aria-current]{background:var(--quadro);color:#fff;font-weight:700;box-shadow:inset 0 4px var(--amarelo)}
 .nav{position:fixed;inset:auto 0 0;background:var(--escuro);color:var(--claro);padding-bottom:env(safe-area-inset-bottom);z-index:9}
-.nav div{max-width:620px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}
-.nav button{height:var(--nav);font-size:14px}
+.nav div{max-width:620px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr)}
+.nav button{height:var(--nav);font-size:16px;font-weight:600}
 .nav [aria-current]{background:var(--amarelo);color:var(--tinta);font-weight:700}
-@media(max-width:350px){.big{font-size:36px}.big.xl{font-size:50px}.nm.nb{gap:4px;padding:0 14px 20px}.nm.nb .s{flex-basis:38px}.nm.nb span{height:38px;font-size:21px}.pg{padding-left:14px;padding-right:14px}.nav button{font-size:13px}.fr{padding:0 4px 8px}.gr{gap:2px}}
+@media(max-width:350px){.big{font-size:36px}.big.xl{font-size:50px}.nm.nb{gap:4px;padding:0 14px 20px}.nm.nb .s{flex-basis:38px}.nm.nb span{height:38px;font-size:21px}.pg{padding-left:14px;padding-right:14px}.fr{padding:0 4px 8px}.gr{gap:2px}}
 </style>
 </head>
 <body>
@@ -184,6 +187,10 @@ footer{padding:4px 20px 26px;color:var(--suave);font-size:14px}
     <div id="taForecast"></div>
   </div>
 </section>
+
+<nav class="fer" id="ferramentas" aria-label="Ferramentas" hidden>
+  <button data-f="chaves" onclick="setPage('chaves')">Chaves</button><button data-f="gerador" onclick="setPage('gerador')">Gerador</button><button data-f="milhao" onclick="setPage('milhao')">M1lhão</button>
+</nav>
 
 <section id="pageChaves" hidden>
   <div class="bd" id="cpQuadro">
@@ -281,7 +288,7 @@ footer{padding:4px 20px 26px;color:var(--suave);font-size:14px}
 <footer><p id="updateText">A verificar sorteios recentes...</p><p>Só para entretenimento. Linha Vida: 1414.</p></footer>
 </div>
 <nav class="nav" aria-label="Menu"><div>
-  <button data-p="turnoa" onclick="setPage('turnoa')">Turno A</button><button data-p="chaves" onclick="setPage('chaves')">Chaves</button><button data-p="gerador" onclick="setPage('gerador')">Gerador</button><button data-p="milhao" onclick="setPage('milhao')">M1lhão</button><button data-p="conta" onclick="setPage('conta')">Conta</button>
+  <button data-p="turnoa" onclick="setPage('turnoa')">Turno A</button><button data-p="conta" onclick="setPage('conta')">Conta</button><button data-p="ferramentas" onclick="setPage(ferramenta)">Ferramentas</button>
 </div></nav>
 <script>
 // ── PRÉVIA: bloqueia qualquer gravação para fora (Conta e avisos) ──
@@ -360,11 +367,20 @@ function grelha(el,total,max,ler,mudar){
 
 // ── PÁGINAS ──
 const PAGINAS={turnoa:"pageTurnoA",chaves:"pageChaves",gerador:"pageGerador",milhao:"pageMilhao",conta:"pageConta"};
+const FERRAMENTAS=["chaves","gerador","milhao"];
+let ferramenta="chaves"; // a última aberta: o botão Ferramentas volta a ela
 let pagina="turnoa",dadosProntos=false,semLigacao=false;
+function marcaAtual(sel,eAtual){
+  document.querySelectorAll(sel).forEach(b=>eAtual(b)?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
+}
 function setPage(p){
   pagina=p;
   for(const [k,id] of Object.entries(PAGINAS))$(id).hidden=k!==p;
-  document.querySelectorAll(".nav button").forEach(b=>b.dataset.p===p?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
+  const dentro=FERRAMENTAS.includes(p);
+  if(dentro)ferramenta=p;
+  $("ferramentas").hidden=!dentro;
+  marcaAtual(".nav button",b=>b.dataset.p===(dentro?"ferramentas":p));
+  marcaAtual(".fer button",b=>b.dataset.f===p);
   window.scrollTo(0,0);
   if(p==="turnoa")buildTurnoA();
   if(p==="chaves"){buildChaves();buildVerificador();}
