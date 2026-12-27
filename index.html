@@ -140,7 +140,7 @@ button.ln:focus-visible{outline:3px solid #2f6fed}
 .dt span,.dt label{color:#6d6033;font-size:13px}.dt b{display:block;color:var(--tinta);font-size:15px;font-weight:600}
 .dt input,.dt select{display:block;width:100%;border:1px solid var(--furo);border-radius:4px;background:#fff;min-height:42px;padding:0 6px;color:var(--tinta);font-size:16px}
 .dt .nome{grid-column:1/-1}.dt p{color:var(--alerta)}
-.ct em{text-align:right}
+.ct em{text-align:right}.ct em.z{color:#6d6033}
 .tb{width:100%;border-collapse:collapse;background:var(--papel);border-radius:8px;overflow:hidden;font-size:15px}
 .tb th,.tb td{text-align:right;padding:0 12px 0 0;height:44px;border-bottom:1px solid var(--chao);font-variant-numeric:tabular-nums;font-weight:400}
 .tb thead th{color:var(--suave);font-size:14px;height:36px}
@@ -770,15 +770,19 @@ const pago=(r,i)=>(conta.cells[r+"-"+i]||"").trim().replace(/[a-zç]/i,c=>c.toUp
 function contaLimite(ano=conta.ano){const n=new Date();return ano===n.getFullYear()?n.getMonth():ano<n.getFullYear()?11:-1;}
 // mês em que o sócio entrou nesse ano (0 = Janeiro ou antes): antes disso não deve nada. O ano novo começa sem isto.
 const entrada=(r,a=conta)=>(a.entrou||{})[r]||0;
-function contaEntrou(r,m){const {[r]:_,...resto}=conta.entrou||{};conta.entrou=m===null?resto:{...resto,[r]:m};}
+// último mês que um sócio que saiu tem de pagar (-1 = saiu num ano anterior e ainda deve desse ano)
+const saida=(r,a=conta)=>(a.saiu||{})[r]??11;
+const jaSaiu=r=>r in (conta.saiu||{})&&saida(r)<=contaLimite();
+const deve=(r,i,a=conta)=>i>=entrada(r,a)&&i<=saida(r,a)&&i<=contaLimite(a.ano)&&!(a.cells[r+"-"+i]||"").trim();
+function contaMarca(campo,r,m){const {[r]:_,...resto}=conta[campo]||{};conta[campo]=m===null?resto:{...resto,[r]:m};}
 // lugar que estava livre na nuvem quando se começou a editar
 const eraLivre=r=>conta===contaDoc&&!(JSON.parse(contaBase).membros[r]||"").trim();
-const emFalta=r=>CMESES.map((_,i)=>i).filter(i=>i>=entrada(r)&&i<=contaLimite()&&!pago(r,i));
+const emFalta=r=>CMESES.map((_,i)=>i).filter(i=>deve(r,i));
 // quotas por pagar de anos já fechados. Procura pelo nome: o lugar pode ter mudado de sócio.
 function faltaAntiga(nome){
   return Object.values(contaDoc.arquivo||{}).filter(a=>a.ano<conta.ano).sort((a,b)=>a.ano-b.ano).flatMap(a=>{
     const r=a.membros.findIndex(n=>(n||"").trim()===nome);
-    return r<0?[]:CMESES.filter((_,i)=>i>=entrada(r,a)&&i<=contaLimite(a.ano)&&!(a.cells[r+"-"+i]||"").trim()).map((m,k,l)=>k===l.length-1?`${m} ${a.ano}`:m);
+    return r<0?[]:CMESES.filter((_,i)=>deve(r,i,a)).map((m,k,l)=>k===l.length-1?`${m} ${a.ano}`:m);
   });
 }
 function divida(r){const nome=(conta.membros[r]||"").trim();return nome?[...faltaAntiga(nome),...emFalta(r).map(i=>CMESES[i])]:[];}
@@ -807,21 +811,22 @@ function contaMesCampos(){  // valores que se escrevem à mão, só a editar
 $("contaMesEdit").addEventListener("input",e=>{const k=e.target.dataset.k;if(!k)return;conta.fin[k][contaMes]=cNum(e.target.value);contaMexeu=true;contaNumeros();});
 function cartaoHTML(r){
   const nome=(conta.membros[r]||"").trim(),f=nome?emFalta(r):[],dv=divida(r),antiga=nome?faltaAntiga(nome):[],aberto=cartaoAberto===r,ed=contaEditMode;
-  const rot=dv.length?`<em>Falta ${dv.length>(antiga.length?2:3)?dv.length+" meses":listaE(dv)}, ${euros(dv.length)}</em>`:"";
+  const rot=dv.length?`<em>Falta ${dv.length>(antiga.length?2:3)?dv.length+" meses":listaE(dv)}, ${euros(dv.length)}</em>`:nome&&jaSaiu(r)?`<em class="z">Saiu${saida(r)<0?"":" em "+CMESES[saida(r)]}</em>`:"";
   const furos=CMESES.map((m,i)=>{const p=pago(r,i),c=p?"y":f.includes(i)?"no":"";return ed?`<button class="${c}" data-f="${i}" aria-label="${m}: ${p?"pago a "+esc(p):"por pagar"}">${m}</button>`:`<span class="${c}">${m}</span>`;}).join("");
-  const datas=!aberto?"":`<div class="dt">${antiga.length?`<p class="nome">Por pagar de anos anteriores: ${listaE(antiga)}. Para registar, escolhe esse ano em cima.</p>`:""}${ed?`<label class="nome">Nome<input data-n value="${esc(conta.membros[r])}"></label><label class="nome">Entrou em<select data-e>${MESES.map((m,i)=>`<option value="${i}"${i===entrada(r)?" selected":""}>${i?m:"Janeiro ou antes"}</option>`).join("")}</select></label>`:entrada(r)?`<span class="nome">Entrou em ${MESES[entrada(r)]}.</span>`:""}${CMESES.map((m,i)=>ed?`<label>${m}<input data-c="${i}" value="${esc(pago(r,i))}" placeholder="dia" autocomplete="off"></label>`:`<span>${m}<b>${esc(pago(r,i))||(f.includes(i)?"por pagar":"—")}</b></span>`).join("")}</div>`;
+  const quando=[entrada(r)&&`Entrou em ${MESES[entrada(r)]}.`,r in (conta.saiu||{})&&(saida(r)<0?"Saiu num ano anterior.":`Saiu. Último mês a pagar: ${MESES[saida(r)]}.`)].filter(Boolean);
+  const datas=!aberto?"":`<div class="dt">${antiga.length?`<p class="nome">Por pagar de anos anteriores: ${listaE(antiga)}. Para registar, escolhe esse ano em cima.</p>`:""}${ed?`<label class="nome">Nome<input data-n value="${esc(conta.membros[r])}"></label><label class="nome">Entrou em<select data-e>${MESES.map((m,i)=>`<option value="${i}"${i===entrada(r)?" selected":""}>${i?m:"Janeiro ou antes"}</option>`).join("")}</select></label><label class="nome">Saiu em (último mês a pagar)<select data-s><option value="">Ainda cá está</option>${saida(r)<0?`<option value="-1" selected>Num ano anterior</option>`:""}${MESES.map((m,i)=>`<option value="${i}"${r in (conta.saiu||{})&&i===saida(r)?" selected":""}>${m}</option>`).join("")}</select></label>`:quando.length?`<span class="nome">${quando.join(" ")}</span>`:""}${CMESES.map((m,i)=>ed?`<label>${m}<input data-c="${i}" value="${esc(pago(r,i))}" placeholder="dia" autocomplete="off"></label>`:`<span>${m}<b>${esc(pago(r,i))||(f.includes(i)?"por pagar":"—")}</b></span>`).join("")}</div>`;
   return `<div class="ct" data-r="${r}"><button class="cab" aria-expanded="${aberto}"><span>${esc(nome)||"Lugar livre"}</span>${rot}</button><div class="fr">${furos}</div>${datas}</div>`;
 }
 function contaCartoes(){
   const nome=r=>(conta.membros[r]||"").trim();
   // por ordem alfabética só no ecrã: os pagamentos estão ligados ao lugar (r), que não muda. Lugares livres no fim.
   const todos=conta.membros.map((n,r)=>r).sort((a,b)=>!nome(a)-!nome(b)||nome(a).localeCompare(nome(b),"pt")||a-b),com=todos.filter(nome);
-  const lista=rs=>rs.map(cartaoHTML).join(""),dev=com.filter(r=>divida(r).length),ok=com.filter(r=>!divida(r).length);
+  const lista=rs=>rs.map(cartaoHTML).join(""),dev=com.filter(r=>divida(r).length),fora=com.filter(r=>!divida(r).length&&jaSaiu(r)),ok=com.filter(r=>!divida(r).length&&!jaSaiu(r));
   const total=dev.reduce((t,r)=>t+divida(r).length,0);
   const dica=`<p class="nota">${total?`Ao todo faltam ${euros(total)}. `:""}Toca num cartão para ver as datas em que pagou.</p>`;
   $("contaCartoes").innerHTML=contaEditMode
     ?`<h2>Quotas dos sócios</h2><p class="nota">Escolhe a data em cima e toca num furo para o picar. Toca no nome para corrigir datas ou mudar o nome.</p>${lista(todos)}`
-    :(dev.length?`<h2>${dev.length===1?"Falta 1 sócio":`Faltam ${dev.length} sócios`}</h2>${dica}${lista(dev)}`:"")+(ok.length?`<h2>${dev.length?"Em dia":"Estão todos em dia"}</h2>${dev.length?"":dica}${lista(ok)}`:"");
+    :(dev.length?`<h2>${dev.length===1?"Falta 1 sócio":`Faltam ${dev.length} sócios`}</h2>${dica}${lista(dev)}`:"")+(ok.length?`<h2>${dev.length?"Em dia":"Estão todos em dia"}</h2>${dev.length?"":dica}${lista(ok)}`:"")+(fora.length?`<h2>Saíram</h2>${lista(fora)}`:"");
 }
 function cartaoPinta(r){const el=$("contaCartoes").querySelector(`[data-r="${r}"]`);if(el)el.outerHTML=cartaoHTML(r);}
 // Data escolhida na barra: fica em cada furo que se picar (as células guardam "27/Dez")
@@ -848,7 +853,8 @@ $("contaCartoes").addEventListener("click",e=>{
 $("contaCartoes").addEventListener("input",e=>{
   const r=+e.target.closest(".ct").dataset.r;contaMexeu=true;
   if("n" in e.target.dataset){conta.membros[r]=e.target.value;return;}
-  if("e" in e.target.dataset){contaEntrou(r,+e.target.value);return;}
+  if("e" in e.target.dataset){contaMarca("entrou",r,+e.target.value);return;}
+  if("s" in e.target.dataset){contaMarca("saiu",r,e.target.value===""?null:+e.target.value);return;}
   const k=r+"-"+e.target.dataset.c;if(e.target.value.trim())conta.cells[k]=e.target.value;else delete conta.cells[k];contaNumeros();
 });
 $("contaCartoes").addEventListener("change",e=>{ // ao sair do campo: completa "15" para "15/mês" e atualiza os furos
@@ -856,8 +862,8 @@ $("contaCartoes").addEventListener("change",e=>{ // ao sair do campo: completa "
   if(i!==undefined){const d=e.target.value.trim().match(/^(\d{1,2})\/?$/);if(d){const v=d[1].padStart(2,"0")+"/"+CMESES[i];conta.cells[r+"-"+i]=v;}e.target.value=pago(r,+i);}
   if("n" in e.target.dataset){ // sócio novo: conta a partir deste mês, a não ser que se escolha outro
     const temNome=!!conta.membros[r].trim();
-    if(!temNome)contaEntrou(r,null);
-    else if(eraLivre(r)&&!(r in (conta.entrou||{})))contaEntrou(r,Math.max(0,contaLimite()));
+    if(!temNome){contaMarca("entrou",r,null);contaMarca("saiu",r,null);ct.querySelector("[data-s]").value="";}
+    else if(eraLivre(r)&&!(r in (conta.entrou||{})))contaMarca("entrou",r,Math.max(0,contaLimite()));
     ct.querySelector("[data-e]").value=entrada(r);
   }
   const novo=document.createElement("div");novo.innerHTML=cartaoHTML(r);
@@ -927,10 +933,12 @@ function contaCancelar(){
 function contaAddMembro(){conta.membros.push("");contaMexeu=true;cartaoAberto=conta.membros.length-1;contaCartoes();const x=$("contaCartoes").querySelector(`[data-r="${cartaoAberto}"] [data-n]`);if(x)x.focus();}
 function contaFecharAno(){
   const {arquivo,...fechado}=contaDoc,novo=fechado.ano+1,saldo=contaEmCaixa(11,contaDoc);
-  if(!confirm(`Fechar ${fechado.ano} e começar ${novo}?\n\n• ${fechado.ano} fica guardado e podes vê-lo escolhendo o ano\n• ${novo} abre limpo, com os mesmos sócios\n• Passam ${fmtPrize(saldo)} para janeiro\n\nSó fica gravado quando carregares em Guardar.`))return;
+  if(!confirm(`Fechar ${fechado.ano} e começar ${novo}?\n\n• ${fechado.ano} fica guardado e podes vê-lo escolhendo o ano\n• ${novo} abre limpo, com os mesmos sócios${Object.keys(fechado.saiu||{}).length?", menos quem saiu com tudo pago":""}\n• Passam ${fmtPrize(saldo)} para janeiro\n\nSó fica gravado quando carregares em Guardar.`))return;
   const zeros=()=>Array(12).fill(0);
+  // quem saiu com tudo pago deixa o lugar livre; quem saiu a dever passa, mas sem quotas novas
+  const sairam=Object.keys(fechado.saiu||{}).map(Number),devem=sairam.filter(r=>divida(r).length);
   contaDoc={
-    ano:novo,membros:[...fechado.membros],cells:{},
+    ano:novo,membros:fechado.membros.map((n,r)=>sairam.includes(r)&&!devem.includes(r)?"":n),cells:{},saiu:Object.fromEntries(devem.map(r=>[r,-1])),
     fin:{transitar:[saldo,...Array(11).fill(0)],receitas:zeros(),desp:zeros(),conv:zeros()},
     arquivo:{...arquivo,[fechado.ano]:fechado}
   };
