@@ -3,7 +3,12 @@
 //  • Notificações:  /push/subscribe (POST) guarda a subscrição de um telemóvel;
 //                   /push/list (GET, com ?key=SECRET) devolve todas (só o servidor);
 //                   /push/remove (POST, com key=SECRET) apaga uma expirada.
-// Segredos do Worker: env.PIN (Conta) e env.PUSH_SECRET (listar/limpar subscrições).
+//  • Relógio (cron): nas noites de sorteio pede ao GitHub a atualização, que envia os avisos.
+// Segredos do Worker: env.PIN (Conta), env.PUSH_SECRET (listar/limpar subscrições)
+// e env.GH_TOKEN (só pode arrancar as Actions do repositório).
+
+const REPO = "LDinisPT/euromilhoes-api";
+const DEPOIS_DO_SORTEIO = "20:30"; // hora de Lisboa
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -30,7 +35,55 @@ function recua(atual, novo) {
   return Object.keys(atual.arquivo || {}).some((ano) => !(novo.arquivo || {})[ano]);
 }
 
+function agoraEmLisboa(ms) {
+  // sv-SE dá "2026-12-29 20:50"
+  const [data, hora] = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Europe/Lisbon", dateStyle: "short", timeStyle: "short",
+  }).format(new Date(ms)).split(" ");
+  return { data, hora };
+}
+
+// Data do último sorteio guardado: o ficheiro vem do mais recente para o mais antigo.
+async function ultimoSorteio() {
+  const r = await fetch(`https://raw.githubusercontent.com/${REPO}/main/data/draws.json`);
+  if (!r.ok) throw new Error(`draws.json: ${r.status}`);
+  // Lê só o início, para não gastar o tempo do Worker com o histórico todo.
+  const leitor = r.body.getReader(), texto = new TextDecoder();
+  let inicio = "";
+  while (inicio.length < 2000) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    inicio += texto.decode(value, { stream: true });
+    const m = inicio.match(/"date":\s*"(\d{4}-\d{2}-\d{2})"/);
+    if (m) { await leitor.cancel(); return m[1]; }
+  }
+  throw new Error("draws.json sem data");
+}
+
+async function pedirAtualizacao(token) {
+  const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/update.yml/dispatches`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "Content-Type": "application/json",
+      "User-Agent": "cloudflare-worker",
+    },
+    body: JSON.stringify({ ref: "main" }),
+  });
+  if (!r.ok) throw new Error(`GitHub recusou a atualização: ${r.status}`);
+}
+
 export default {
+  async scheduled(event, env) {
+    const { data, hora } = agoraEmLisboa(event.scheduledTime);
+    const dia = new Date(data + "T12:00:00Z").getUTCDay();
+    if ((dia !== 2 && dia !== 5) || hora < DEPOIS_DO_SORTEIO) return;
+    if (!env.GH_TOKEN) { console.log("Falta o segredo GH_TOKEN."); return; }
+    if ((await ultimoSorteio()) >= data) return;
+    await pedirAtualizacao(env.GH_TOKEN);
+  },
+
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(request.url);

@@ -2,8 +2,8 @@ name: Atualizar sorteios
 
 on:
   schedule:
-    # Sorteios à terça e sexta ~20:00 (Lisboa). Corre pouco depois, em UTC,
-    # com uma segunda tentativa na manhã seguinte caso a fonte demore.
+    # Reserva: o GitHub atrasa estes horários várias horas. Quem arranca isto na noite
+    # do sorteio é o relógio do Worker (conta-worker/worker.js), por workflow_dispatch.
     - cron: "0 22 * * 2,5"
     - cron: "0 8 * * 3,6"
   workflow_dispatch: {}   # permite correr manualmente no separador Actions
@@ -11,11 +11,24 @@ on:
 permissions:
   contents: write
 
+# Uma de cada vez, para o mesmo sorteio nunca dar dois avisos.
+concurrency:
+  group: atualizar-sorteios
+  cancel-in-progress: false
+
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GIT_AUTHOR_NAME: "github-actions[bot]"
+      GIT_AUTHOR_EMAIL: "github-actions[bot]@users.noreply.github.com"
+      GIT_COMMITTER_NAME: "github-actions[bot]"
+      GIT_COMMITTER_EMAIL: "github-actions[bot]@users.noreply.github.com"
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main   # o estado atual, e não o de quando a execução entrou na fila
 
       - uses: actions/setup-python@v5
         with:
@@ -24,16 +37,17 @@ jobs:
       - name: Atualizar draws.json
         run: python scripts/update.py
 
-      - name: Atualizar M1lhão
-        run: python scripts/milhao.py
+      # Antes de guardar: se falhar aqui, a próxima execução volta a tentar o aviso.
+      - name: Preparar o envio dos avisos
+        run: if [ -f push-msg.json ]; then npm install web-push --no-save --silent; fi
 
-      - name: Commit se houver novidades
+      - name: Guardar sorteios
+        id: sorteios
         run: |
-          if [ -n "$(git status --porcelain data/)" ]; then
-            git config user.name  "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add data/draws.json data/milhao.json
-            git commit -m "Atualizar sorteios e M1lhão ($(date -u +%Y-%m-%d))"
+          if [ -n "$(git status --porcelain data/draws.json)" ]; then
+            git add data/draws.json
+            git commit -m "Atualizar sorteios ($(date -u +%Y-%m-%d))"
+            git pull --rebase --autostash
             git push
           else
             echo "Sem alteracoes."
@@ -47,8 +61,25 @@ jobs:
           PUSH_SECRET: ${{ secrets.PUSH_SECRET }}
         run: |
           if [ -f push-msg.json ]; then
-            npm install web-push --no-save --silent
             node scripts/send-push.js
           else
             echo "Sem sorteio novo — nada a notificar."
+          fi
+
+      # Em último porque pode demorar: o aviso não fica à espera do M1lhão.
+      - name: Atualizar M1lhão
+        if: ${{ !cancelled() }}
+        run: python scripts/milhao.py
+
+      # Se os sorteios não foram guardados, não os publicar aqui: ficavam sem aviso.
+      - name: Guardar M1lhão
+        if: ${{ !cancelled() && steps.sorteios.outcome != 'failure' }}
+        run: |
+          if [ -n "$(git status --porcelain data/milhao.json)" ]; then
+            git add data/milhao.json
+            git commit -m "Atualizar M1lhão ($(date -u +%Y-%m-%d))"
+            git pull --rebase --autostash
+            git push
+          else
+            echo "Sem alteracoes."
           fi

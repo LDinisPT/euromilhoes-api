@@ -195,31 +195,37 @@ PRIZE_TIERS = {"5-2", "5-1", "5-0", "4-2", "4-1", "3-2", "4-0", "2-2", "3-1", "3
 
 
 def turno_a_result(rec):
+    """(números, estrelas, ganho, estado); estado: "nada", "valor" ou "por confirmar"."""
     nums, stars = set(rec["nums"]), set(rec["stars"])
     mn = len(TA_NUMS & nums)
     mstars = len(set(TA_STARS) & stars)
-    ganho, prizes = 0.0, (rec.get("prizes") or {})
-    for pa, pb in TA_PAIRS:
-        pk = f"{mn}-{len({pa, pb} & stars)}"
-        if pk in PRIZE_TIERS:
-            info = prizes.get(pk)
-            if info and info.get("prize") is not None:
-                ganho += info["prize"]
-    return mn, mstars, round(ganho, 2)
+    prizes = rec.get("prizes") or {}
+    premiadas = [pk for pk in (f"{mn}-{len({pa, pb} & stars)}" for pa, pb in TA_PAIRS) if pk in PRIZE_TIERS]
+    if not premiadas:
+        return mn, mstars, 0.0, "nada"
+    valores = [(prizes.get(pk) or {}).get("prize") for pk in premiadas]
+    if any(v is None for v in valores):
+        return mn, mstars, 0.0, "por confirmar"
+    return mn, mstars, round(sum(valores), 2), "valor"
+
+
+def _conta(n, palavra):
+    return f"{n} {palavra}{'' if n == 1 else 's'}"
 
 
 def escrever_push_msg(rec, path):
     dd = datetime.strptime(rec["date"], "%Y-%m-%d").strftime("%d/%m")
     nums = "·".join(str(n) for n in rec["nums"])
     stars = "·".join(str(s) for s in rec["stars"])
-    mn, mstars, ganho = turno_a_result(rec)
-    if ganho > 0:
-        s1 = "s" if mn != 1 else ""
-        s2 = "s" if mstars != 1 else ""
-        linha = f"Turno A: GANHOU €{ganho:.2f} ({mn} numero{s1} e {mstars} estrela{s2})"
+    mn, mstars, ganho, estado = turno_a_result(rec)
+    acertos = f"{_conta(mn, 'número')} e {_conta(mstars, 'estrela')}"
+    if estado == "valor":
+        linha = f"Turno A: GANHOU {ganho:.2f}".replace(".", ",") + f" € ({acertos})"
+    elif estado == "por confirmar":  # a Santa Casa publica a chave antes dos valores
+        linha = f"Turno A: HÁ PRÉMIO! {acertos}, valor por confirmar"
     else:
-        linha = "Turno A: sem premio"
-    msg = {"title": f"Euromilhoes · {dd}",
+        linha = "Turno A: sem prémio"
+    msg = {"title": f"Euromilhões · {dd}",
            "body": f"{nums} * {stars}\n{linha}",
            "url": "https://ldinispt.github.io/euromilhoes-api/"}
     with open(path, "w", encoding="utf-8") as f:
@@ -289,6 +295,8 @@ def main():
                 if antigo is None:
                     por_data[r["date"]] = r
                     novos += 1
+                    if r["date"] > ultimo:
+                        novas_datas.append(r["date"])
                 elif not antigo.get("prizes") and r.get("prizes"):
                     antigo["prizes"] = r["prizes"]
                     antigo["jackpot"] = r.get("jackpot")

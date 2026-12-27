@@ -27,6 +27,7 @@ DRAW = "https://www.euro-millions.com/pt/resultados/{}"  # DD-MM-YYYY
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 LIMIT = int(os.getenv("M1LHAO_BACKFILL_LIMIT", "40"))
 DELAY = float(os.getenv("M1LHAO_DELAY", "0.7"))
+MAX_FALHAS = 3  # falhas seguidas: o site está em baixo, fica para a próxima execução
 CODE = r"[A-Z]{3}\s?\d{5}"
 
 
@@ -82,6 +83,8 @@ def main():
         for r in json.load(open(OUT, encoding="utf-8")):
             existing[r["date"]] = r
 
+    falhas = 0
+
     # 1) Página principal (código + localidade) — fonte de verdade p/ o ano atual
     try:
         for date, rec in scrape_main().items():
@@ -93,6 +96,7 @@ def main():
         print("Pagina principal: OK.")
     except Exception as e:
         print(f"Pagina principal indisponivel ({e}).")
+        falhas = 1
 
     # 2) Backfill de sextas-feiras em falta (código, sem localidade)
     sextas = []
@@ -107,9 +111,14 @@ def main():
     for dt in faltam[:LIMIT]:
         try:
             code = scrape_draw_code(dt)
+            falhas = 0
         except Exception as e:
             print(f"  {dt}: falhou ({e})")
             code = None
+            falhas += 1
+            if falhas >= MAX_FALHAS:
+                print("Site sem resposta: continuo na proxima execucao.")
+                break
         if code:
             existing[dt] = {"date": dt, "code": code, "location": ""}
             raspados += 1

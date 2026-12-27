@@ -2,6 +2,11 @@ name = "euromilhoes-conta"
 main = "worker.js"
 compatibility_date = "2026-01-01"
 
+# Noites de sorteio, de 20 em 20 minutos (UTC). O Worker só pede a atualização
+# depois das 20:30 de Lisboa e enquanto o sorteio do dia não estiver guardado.
+[triggers]
+crons = ["10,30,50 19-23 * * TUE,FRI"]
+
 [[kv_namespaces]]
 binding = "CONTA"
 id = "410a66698fa544db9cbcaa21eac669d8"
