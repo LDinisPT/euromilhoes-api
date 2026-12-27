@@ -564,7 +564,7 @@ function checkMilhao(){
 const TURNO_A={nums:[7,21,35,37,45],stars:[2,4,5,6]};
 const TA_PAIRS=(function(){const p=[],s=TURNO_A.stars;for(let i=0;i<s.length;i++)for(let j=i+1;j<s.length;j++)p.push([s[i],s[j]]);return p;})(); // 6 pares de estrelas
 const TA_COST=TA_PAIRS.length*2.5; // €15 por sorteio
-const MESES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+const MESES=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 let taYear=String(new Date().getFullYear()),taFilter="todos";
 let taSel=null; // sorteio mostrado no quadro (null = o mais recente do ano)
 function taSetYear(y){taYear=y;taSel=null;buildTurnoA();}
@@ -724,8 +724,7 @@ async function checkUpdates(){
 }
 
 // ── CONTA (TESOURARIA) ──
-const CMESES=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
-const CMESES_N=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+const CMESES=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
 const CONTA_SEED={
   ano:2026,
   membros:["Joaquim C.","Peneda","Carlos S.","Pedro Fer.","Dinis","Nuno F.","Raul Bugalho","Antero","David M.","Victor","Carrilho","J. Machado","Armando M.","Miguel Cach.","Fábio","Adelino","João Marq.","Rui Ferraz","Michel","Gonçalo Brito","Filipe","Abilio Gonç.","João Gonçalo","Miguel Card.","José Augusto","André","",""],
@@ -763,7 +762,8 @@ function contaTransitar(i,a=conta){
 }
 function contaEmCaixa(i,a=conta){return contaTransitar(i,a)+cNum(a.fin.receitas[i])+contaQuotas(i,a)-contaApostas(i,a)-cNum(a.fin.conv[i]);}
 let contaMes=null,cartaoAberto=null,contaMexeu=false,picados=new Set();
-const pago=(r,i)=>(conta.cells[r+"-"+i]||"").trim();
+// as datas antigas estão guardadas como "23/jan": mostram-se com maiúscula sem as alterar
+const pago=(r,i)=>(conta.cells[r+"-"+i]||"").trim().replace(/[a-zç]/i,c=>c.toUpperCase());
 // último mês cuja quota já devia estar paga
 function contaLimite(){const n=new Date();return conta.ano===n.getFullYear()?n.getMonth():conta.ano<n.getFullYear()?11:-1;}
 const emFalta=r=>CMESES.map((_,i)=>i).filter(i=>i<=contaLimite()&&!pago(r,i));
@@ -792,7 +792,7 @@ function cartaoHTML(r){
   const nome=(conta.membros[r]||"").trim(),f=nome?emFalta(r):[],aberto=cartaoAberto===r,ed=contaEditMode;
   const rot=f.length?`<em>Falta ${f.length>3?f.length+" meses":f.map(i=>CMESES[i]).join(", ").replace(/, (?=[^,]*$)/," e ")}</em>`:"";
   const furos=CMESES.map((m,i)=>{const p=pago(r,i),c=p?"y":f.includes(i)?"no":"";return ed?`<button class="${c}" data-f="${i}" aria-label="${m}: ${p?"pago a "+esc(p):"por pagar"}">${m}</button>`:`<span class="${c}">${m}</span>`;}).join("");
-  const datas=!aberto?"":`<div class="dt">${ed?`<label class="nome">Nome<input data-n value="${esc(conta.membros[r])}"></label>`:""}${CMESES.map((m,i)=>ed?`<label>${m}<input data-c="${i}" value="${esc(conta.cells[r+"-"+i]||"")}" placeholder="dia" autocomplete="off"></label>`:`<span>${m}<b>${esc(pago(r,i))||"por pagar"}</b></span>`).join("")}</div>`;
+  const datas=!aberto?"":`<div class="dt">${ed?`<label class="nome">Nome<input data-n value="${esc(conta.membros[r])}"></label>`:""}${CMESES.map((m,i)=>ed?`<label>${m}<input data-c="${i}" value="${esc(pago(r,i))}" placeholder="dia" autocomplete="off"></label>`:`<span>${m}<b>${esc(pago(r,i))||"por pagar"}</b></span>`).join("")}</div>`;
   return `<div class="ct" data-r="${r}"><button class="cab" aria-expanded="${aberto}"><span>${esc(nome)||"Lugar livre"}</span>${rot}</button><div class="fr">${furos}</div>${datas}</div>`;
 }
 function contaCartoes(){
@@ -804,7 +804,7 @@ function contaCartoes(){
     :(dev.length?`<h2>${dev.length===1?"Falta 1 sócio":`Faltam ${dev.length} sócios`}</h2>${dica}${lista(dev)}`:"")+(ok.length?`<h2>${dev.length?"Em dia":"Estão todos em dia"}</h2>${dev.length?"":dica}${lista(ok)}`:"");
 }
 function cartaoPinta(r){const el=$("contaCartoes").querySelector(`[data-r="${r}"]`);if(el)el.outerHTML=cartaoHTML(r);}
-// Data escolhida na barra: fica em cada furo que se picar (as células guardam "27/dez")
+// Data escolhida na barra: fica em cada furo que se picar (as células guardam "27/Dez")
 const diaTxt=()=>{const d=$("contaDia").value;return d.slice(8)+"/"+CMESES[+d.slice(5,7)-1];};
 function contaDiaHoje(){const c=$("contaDia");c.max=cpHoje();c.value=c.max;$("contaDiaTxt").textContent=diaTxt();}
 $("contaDia").addEventListener("change",e=>{
@@ -832,7 +832,7 @@ $("contaCartoes").addEventListener("input",e=>{
 });
 $("contaCartoes").addEventListener("change",e=>{ // ao sair do campo: completa "15" para "15/mês" e atualiza os furos
   const ct=e.target.closest(".ct"),r=+ct.dataset.r,i=e.target.dataset.c;
-  if(i!==undefined){const d=e.target.value.trim().match(/^(\d{1,2})\/?$/);if(d){const v=d[1].padStart(2,"0")+"/"+CMESES[i];e.target.value=v;conta.cells[r+"-"+i]=v;}}
+  if(i!==undefined){const d=e.target.value.trim().match(/^(\d{1,2})\/?$/);if(d){const v=d[1].padStart(2,"0")+"/"+CMESES[i];conta.cells[r+"-"+i]=v;}e.target.value=pago(r,+i);}
   const novo=document.createElement("div");novo.innerHTML=cartaoHTML(r);
   ct.querySelector(".cab").innerHTML=novo.querySelector(".cab").innerHTML;ct.querySelector(".fr").innerHTML=novo.querySelector(".fr").innerHTML;
   contaNumeros();
