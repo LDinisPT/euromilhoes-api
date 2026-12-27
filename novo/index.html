@@ -14,7 +14,7 @@
 <style>
 :root{--quadro:#1d5447;--escuro:#123b32;--chao:#e3e8e4;--papel:#f7f9f6;--tinta:#17302a;--suave:#526560;--claro:#cfe3dc;--amarelo:#ffc81f;--vermelho:#ff6a55;--verde:#4be08a;--cartao:#f7ecc9;--furo:#b5a263;--alerta:#a62c1a;--linha:#c9d2cc;--nav:58px}
 *{box-sizing:border-box;margin:0;padding:0}
-html{scroll-padding-top:60px}
+html{scroll-padding-top:110px}
 body{background:var(--chao);color:var(--tinta);font:16px/1.45 'Public Sans',sans-serif;min-height:100vh;padding-bottom:calc(var(--nav) + env(safe-area-inset-bottom))}
 button,input,select,textarea{font:inherit;color:inherit}
 button{background:none;border:0;cursor:pointer}
@@ -150,7 +150,13 @@ button.ln:focus-visible{outline:3px solid #2f6fed}
 .cbar{display:flex;gap:10px;align-items:center;padding:12px 20px 0;background:var(--quadro)}
 .cbar p{font-size:14px;color:var(--claro);flex:1;line-height:1.35}.cbar p.err{color:#ffd9d2;font-weight:600}.cbar .b2{border-color:var(--claro);color:#fff}
 .cbar+.bd{padding-top:16px}
-.cbar.ed{position:sticky;top:0;z-index:5;background:var(--amarelo);padding:9px 12px 9px 20px}
+.cbar.ed{position:sticky;top:0;z-index:5;background:var(--amarelo);padding:8px 20px;flex-wrap:wrap;gap:6px 8px}
+.cbar.ed p{order:1;flex:1 0 100%}
+.dia{position:relative;margin-right:auto;min-height:44px;padding:4px 26px 4px 10px;border-radius:6px;background:#fff;color:var(--tinta);font-size:13px;line-height:1.2;cursor:pointer}
+.dia b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
+.dia:after{content:'';position:absolute;right:10px;bottom:12px;border:5px solid transparent;border-top:6px solid var(--tinta);border-bottom:0}
+.dia input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.dia:focus-within{outline:3px solid #2f6fed;outline-offset:2px}
 .cbar.ed p,.cbar.ed p.err{color:var(--tinta);font-weight:600}
 .cbar.ed .b2{border-color:var(--tinta);color:var(--tinta)}.cbar.ed #contaBtnSave{background:var(--tinta);color:#fff}
 .vz{padding:18px;background:var(--papel);border-radius:8px;color:var(--suave)}
@@ -163,7 +169,7 @@ footer{padding:4px 20px 26px;color:var(--suave);font-size:14px}
 .nav div{max-width:620px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr)}
 .nav button{height:var(--nav);font-size:16px;font-weight:600}
 .nav [aria-current]{background:var(--amarelo);color:var(--tinta);font-weight:700}
-@media(max-width:350px){.big{font-size:36px}.big.xl{font-size:50px}.nm.nb{gap:4px;padding:0 14px 20px}.nm.nb .s{flex-basis:38px}.nm.nb span{height:38px;font-size:21px}.pg{padding-left:14px;padding-right:14px}.fr{padding:0 4px 8px}.gr{gap:2px}}
+@media(max-width:350px){.cbar.ed{padding:8px 14px}.cbar.ed .b2{padding:0 10px}.big{font-size:36px}.big.xl{font-size:50px}.nm.nb{gap:4px;padding:0 14px 20px}.nm.nb .s{flex-basis:38px}.nm.nb span{height:38px;font-size:21px}.pg{padding-left:14px;padding-right:14px}.fr{padding:0 4px 8px}.gr{gap:2px}}
 </style>
 </head>
 <body>
@@ -277,6 +283,7 @@ footer{padding:4px 20px 26px;color:var(--suave);font-size:14px}
 <section id="pageConta" hidden>
   <div class="cbar" id="contaBar">
     <p id="contaStatus" role="status">A ligar à nuvem...</p>
+    <label class="dia" id="contaDiaBox" hidden>Pago em<b id="contaDiaTxt"></b><input type="date" id="contaDia"></label>
     <button class="b2" id="contaBtnEdit" onclick="contaEditar()">Editar</button>
     <button class="b2" id="contaBtnCancel" onclick="contaCancelar()" hidden>Desistir</button>
     <button class="b2" id="contaBtnSave" onclick="contaGuardar()" hidden>Guardar</button>
@@ -791,22 +798,31 @@ function cartaoHTML(r){
 function contaCartoes(){
   const todos=conta.membros.map((n,r)=>r),com=todos.filter(r=>(conta.membros[r]||"").trim());
   const lista=rs=>rs.map(cartaoHTML).join(""),dev=com.filter(r=>emFalta(r).length),ok=com.filter(r=>!emFalta(r).length);
+  const dica='<p class="nota">Toca num cartão para ver as datas em que pagou.</p>';
   $("contaCartoes").innerHTML=contaEditMode
-    ?`<h2>Quotas dos sócios</h2><p class="nota">Toca num furo para picar com a data de hoje. Toca no nome para escrever outra data ou mudar o nome.</p>${lista(todos)}`
-    :(dev.length?`<h2>${dev.length===1?"Falta 1 sócio":`Faltam ${dev.length} sócios`}</h2>${lista(dev)}`:"")+(ok.length?`<h2>${dev.length?"Em dia":"Estão todos em dia"}</h2>${lista(ok)}`:"");
+    ?`<h2>Quotas dos sócios</h2><p class="nota">Escolhe a data em cima e toca num furo para o picar. Toca no nome para corrigir datas ou mudar o nome.</p>${lista(todos)}`
+    :(dev.length?`<h2>${dev.length===1?"Falta 1 sócio":`Faltam ${dev.length} sócios`}</h2>${dica}${lista(dev)}`:"")+(ok.length?`<h2>${dev.length?"Em dia":"Estão todos em dia"}</h2>${dev.length?"":dica}${lista(ok)}`:"");
 }
 function cartaoPinta(r){const el=$("contaCartoes").querySelector(`[data-r="${r}"]`);if(el)el.outerHTML=cartaoHTML(r);}
-const hojeTxt=()=>{const d=new Date();return String(d.getDate()).padStart(2,"0")+"/"+CMESES[d.getMonth()];};
+// Data escolhida na barra: fica em cada furo que se picar (as células guardam "27/dez")
+const diaTxt=()=>{const d=$("contaDia").value;return d.slice(8)+"/"+CMESES[+d.slice(5,7)-1];};
+function contaDiaHoje(){const c=$("contaDia");c.max=cpHoje();c.value=c.max;$("contaDiaTxt").textContent=diaTxt();}
+$("contaDia").addEventListener("change",e=>{
+  if(!e.target.value||!e.target.validity.valid){contaDiaHoje();contaStatus("Essa data não serve. Ficou a de hoje.");return;}
+  $("contaDiaTxt").textContent=diaTxt();contaStatus(`Agora cada furo fica com ${diaTxt()}.`);
+});
+$("contaDia").addEventListener("click",e=>{if(e.target.showPicker)try{e.target.showPicker();}catch(x){}}); // no computador só o ícone abria o calendário
 function abreCartao(r){const antes=cartaoAberto;cartaoAberto=antes===r?null:r;if(antes!==null&&antes!==r)cartaoPinta(antes);cartaoPinta(r);}
 $("contaCartoes").addEventListener("click",e=>{
   const ct=e.target.closest(".ct");if(!ct)return;const r=+ct.dataset.r,foco=s=>{const x=$("contaCartoes").querySelector(`[data-r="${r}"] ${s}`);if(x)x.focus();};
   if(e.target.closest(".cab")){abreCartao(r);foco(".cab");return;}
+  if(!contaEditMode){if(e.target.closest(".fr"))abreCartao(r);return;}
   const f=e.target.closest("[data-f]");if(!f)return;
-  const i=+f.dataset.f,k=r+"-"+i;
+  const i=+f.dataset.f,k=r+"-"+i,marca=conta.ano+":"+k,dia=diaTxt(),quem=`${conta.membros[r].trim()}, ${MESES[i]}`;
   if(!(conta.membros[r]||"").trim()){if(cartaoAberto!==r)abreCartao(r);foco("[data-n]");return;}
-  if(!pago(r,i)){conta.cells[k]=hojeTxt();picados.add(k);}
-  else if(picados.has(k)){delete conta.cells[k];picados.delete(k);}
-  else{if(cartaoAberto!==r)abreCartao(r);foco(`[data-c="${i}"]`);return;}   // data antiga: só se muda à mão
+  if(!pago(r,i)||(picados.has(marca)&&pago(r,i)!==dia)){conta.cells[k]=dia;picados.add(marca);contaStatus(`${quem}: pago a ${dia}.`);}
+  else if(picados.has(marca)){delete conta.cells[k];picados.delete(marca);contaStatus(`${quem}: desfeito.`);}
+  else{contaStatus(`${quem}: já pago a ${pago(r,i)}. Corrige no cartão.`);if(cartaoAberto!==r)abreCartao(r);foco(`[data-c="${i}"]`);return;}   // data antiga: só se muda à mão
   contaMexeu=true;cartaoPinta(r);contaNumeros();foco(`[data-f="${i}"]`);
 });
 $("contaCartoes").addEventListener("input",e=>{
@@ -824,7 +840,7 @@ $("contaCartoes").addEventListener("change",e=>{ // ao sair do campo: completa "
 function contaButtons(){
   const e=contaEditMode;
   $("contaBar").className="cbar"+(e?" ed":"");
-  $("contaBtnEdit").hidden=e;$("contaBtnSave").hidden=!e;$("contaBtnCancel").hidden=!e;$("contaBtnAdd").hidden=!e;
+  $("contaBtnEdit").hidden=e;$("contaBtnSave").hidden=!e;$("contaBtnCancel").hidden=!e;$("contaBtnAdd").hidden=!e;$("contaDiaBox").hidden=!e;
   const bf=$("contaBtnFechar");bf.textContent=`Fechar ${contaDoc.ano} e começar ${contaDoc.ano+1}`;
   bf.hidden=!(e&&conta===contaDoc&&new Date()>=new Date(contaDoc.ano,11,1));
 }
@@ -851,7 +867,7 @@ async function contaAbrir(){
 function contaEditar(){
   if(!conta)return;
   const p=prompt("PIN para editar a Tesouraria:");if(!p)return;
-  contaPin=p;contaEditMode=true;contaMexeu=false;picados=new Set();cartaoAberto=null;renderConta();
+  contaPin=p;contaDiaHoje();contaEditMode=true;contaMexeu=false;picados=new Set();cartaoAberto=null;renderConta();
   contaStatus("A editar. No fim, guarda.");window.scrollTo(0,0);
 }
 async function contaGuardar(){
