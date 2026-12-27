@@ -44,3 +44,18 @@ test("sem chave do GitHub não faz nada", async () => {
 test("se o GitHub recusar, dá erro visível", async () => {
   await assert.rejects(corre("2026-12-29T20:50:00Z", "2026-12-25", { GH_TOKEN: "t" }, 401), /401/);
 });
+
+async function pede(key, estado = 204) {
+  const original = globalThis.fetch; let n = 0;
+  globalThis.fetch = async () => { n++; return new Response(null, { status: estado }); };
+  try {
+    const r = await worker.fetch(new Request("https://w/push/atualizar", { method: "POST", body: JSON.stringify({ key }) }), { PUSH_SECRET: "s", GH_TOKEN: "t" });
+    return [r.status, n];
+  } finally { globalThis.fetch = original; }
+}
+test("arrancar à mão exige a chave do servidor", async () => {
+  assert.deepEqual(await pede("errada"), [403, 0]);
+  assert.deepEqual(await pede(undefined), [403, 0]);
+  assert.deepEqual(await pede("s"), [200, 1]);
+  assert.deepEqual(await pede("s", 403), [502, 1]);
+});

@@ -2,7 +2,8 @@
 //  • Conta (raiz):  GET devolve o JSON; POST grava (só com PIN).
 //  • Notificações:  /push/subscribe (POST) guarda a subscrição de um telemóvel;
 //                   /push/list (GET, com ?key=SECRET) devolve todas (só o servidor);
-//                   /push/remove (POST, com key=SECRET) apaga uma expirada.
+//                   /push/remove (POST, com key=SECRET) apaga uma expirada;
+//                   /push/atualizar (POST, com key=SECRET) arranca já a atualização.
 //  • Relógio (cron): nas noites de sorteio pede ao GitHub a atualização, que envia os avisos.
 // Segredos do Worker: env.PIN (Conta), env.PUSH_SECRET (listar/limpar subscrições)
 // e env.GH_TOKEN (só pode arrancar as Actions do repositório).
@@ -117,6 +118,16 @@ export default {
       try { b = await request.json(); } catch { return json({ error: "json" }, 400); }
       if (b.key !== env.PUSH_SECRET) return json({ error: "nao autorizado" }, 403);
       if (b.name) await env.CONTA.delete(b.name);
+      return json({ ok: true });
+    }
+
+    // Arranca já a atualização: serve para confirmar que o GH_TOKEN funciona.
+    if (path === "/push/atualizar" && request.method === "POST") {
+      let b;
+      try { b = await request.json(); } catch { return json({ error: "json" }, 400); }
+      if (!env.PUSH_SECRET || !b || b.key !== env.PUSH_SECRET) return json({ error: "nao autorizado" }, 403);
+      if (!env.GH_TOKEN) return json({ error: "falta GH_TOKEN" }, 500);
+      try { await pedirAtualizacao(env.GH_TOKEN); } catch (e) { return json({ error: e.message }, 502); }
       return json({ ok: true });
     }
 
