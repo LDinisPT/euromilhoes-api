@@ -137,7 +137,8 @@ button.ln:focus-visible{outline:3px solid #2f6fed}
 .dt{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px 12px 14px;border-top:1.5px dashed var(--furo);font-size:14px}
 .dt span,.dt label{color:#6d6033;font-size:13px}.dt b{display:block;color:var(--tinta);font-size:15px;font-weight:600}
 .dt input{display:block;width:100%;border:1px solid var(--furo);border-radius:4px;background:#fff;min-height:42px;padding:0 6px;color:var(--tinta);font-size:16px}
-.dt .nome{grid-column:1/-1}
+.dt .nome{grid-column:1/-1}.dt p{color:var(--alerta)}
+.ct em{text-align:right}
 .tb{width:100%;border-collapse:collapse;background:var(--papel);border-radius:8px;overflow:hidden;font-size:15px}
 .tb th,.tb td{text-align:right;padding:0 12px 0 0;height:44px;border-bottom:1px solid var(--chao);font-variant-numeric:tabular-nums;font-weight:400}
 .tb thead th{color:var(--suave);font-size:14px;height:36px}
@@ -765,8 +766,18 @@ let contaMes=null,cartaoAberto=null,contaMexeu=false,picados=new Set();
 // as datas antigas estão guardadas como "23/jan": mostram-se com maiúscula sem as alterar
 const pago=(r,i)=>(conta.cells[r+"-"+i]||"").trim().replace(/[a-zç]/i,c=>c.toUpperCase());
 // último mês cuja quota já devia estar paga
-function contaLimite(){const n=new Date();return conta.ano===n.getFullYear()?n.getMonth():conta.ano<n.getFullYear()?11:-1;}
+function contaLimite(ano=conta.ano){const n=new Date();return ano===n.getFullYear()?n.getMonth():ano<n.getFullYear()?11:-1;}
 const emFalta=r=>CMESES.map((_,i)=>i).filter(i=>i<=contaLimite()&&!pago(r,i));
+// quotas por pagar de anos já fechados. Procura pelo nome: o lugar pode ter mudado de sócio.
+function faltaAntiga(nome){
+  return Object.values(contaDoc.arquivo||{}).filter(a=>a.ano<conta.ano).sort((a,b)=>a.ano-b.ano).flatMap(a=>{
+    const r=a.membros.findIndex(n=>(n||"").trim()===nome);
+    return r<0?[]:CMESES.filter((_,i)=>i<=contaLimite(a.ano)&&!(a.cells[r+"-"+i]||"").trim()).map((m,k,l)=>k===l.length-1?`${m} ${a.ano}`:m);
+  });
+}
+function divida(r){const nome=(conta.membros[r]||"").trim();return nome?[...faltaAntiga(nome),...emFalta(r).map(i=>CMESES[i])]:[];}
+const listaE=l=>l.join(", ").replace(/, (?=[^,]*$)/," e ");
+const euros=n=>`${n*QUOTA}\u00a0€`;
 function contaSetAno(ano){conta=contaDoAno(ano)||contaDoc;contaMes=null;cartaoAberto=null;renderConta();}
 function contaSetMes(m){contaMes=+m;contaNumeros();contaMesCampos();}
 function contaStatus(txt,cls){const s=$("contaStatus");s.textContent=txt;s.className=cls||"";}
@@ -789,16 +800,17 @@ function contaMesCampos(){  // valores que se escrevem à mão, só a editar
 }
 $("contaMesEdit").addEventListener("input",e=>{const k=e.target.dataset.k;if(!k)return;conta.fin[k][contaMes]=cNum(e.target.value);contaMexeu=true;contaNumeros();});
 function cartaoHTML(r){
-  const nome=(conta.membros[r]||"").trim(),f=nome?emFalta(r):[],aberto=cartaoAberto===r,ed=contaEditMode;
-  const rot=f.length?`<em>Falta ${f.length>3?f.length+" meses":f.map(i=>CMESES[i]).join(", ").replace(/, (?=[^,]*$)/," e ")}</em>`:"";
+  const nome=(conta.membros[r]||"").trim(),f=nome?emFalta(r):[],dv=divida(r),antiga=nome?faltaAntiga(nome):[],aberto=cartaoAberto===r,ed=contaEditMode;
+  const rot=dv.length?`<em>Falta ${dv.length>(antiga.length?2:3)?dv.length+" meses":listaE(dv)}, ${euros(dv.length)}</em>`:"";
   const furos=CMESES.map((m,i)=>{const p=pago(r,i),c=p?"y":f.includes(i)?"no":"";return ed?`<button class="${c}" data-f="${i}" aria-label="${m}: ${p?"pago a "+esc(p):"por pagar"}">${m}</button>`:`<span class="${c}">${m}</span>`;}).join("");
-  const datas=!aberto?"":`<div class="dt">${ed?`<label class="nome">Nome<input data-n value="${esc(conta.membros[r])}"></label>`:""}${CMESES.map((m,i)=>ed?`<label>${m}<input data-c="${i}" value="${esc(pago(r,i))}" placeholder="dia" autocomplete="off"></label>`:`<span>${m}<b>${esc(pago(r,i))||"por pagar"}</b></span>`).join("")}</div>`;
+  const datas=!aberto?"":`<div class="dt">${antiga.length?`<p class="nome">Por pagar de anos anteriores: ${listaE(antiga)}. Para registar, escolhe esse ano em cima.</p>`:""}${ed?`<label class="nome">Nome<input data-n value="${esc(conta.membros[r])}"></label>`:""}${CMESES.map((m,i)=>ed?`<label>${m}<input data-c="${i}" value="${esc(pago(r,i))}" placeholder="dia" autocomplete="off"></label>`:`<span>${m}<b>${esc(pago(r,i))||(i<=contaLimite()?"por pagar":"—")}</b></span>`).join("")}</div>`;
   return `<div class="ct" data-r="${r}"><button class="cab" aria-expanded="${aberto}"><span>${esc(nome)||"Lugar livre"}</span>${rot}</button><div class="fr">${furos}</div>${datas}</div>`;
 }
 function contaCartoes(){
   const todos=conta.membros.map((n,r)=>r),com=todos.filter(r=>(conta.membros[r]||"").trim());
-  const lista=rs=>rs.map(cartaoHTML).join(""),dev=com.filter(r=>emFalta(r).length),ok=com.filter(r=>!emFalta(r).length);
-  const dica='<p class="nota">Toca num cartão para ver as datas em que pagou.</p>';
+  const lista=rs=>rs.map(cartaoHTML).join(""),dev=com.filter(r=>divida(r).length),ok=com.filter(r=>!divida(r).length);
+  const total=dev.reduce((t,r)=>t+divida(r).length,0);
+  const dica=`<p class="nota">${total?`Ao todo faltam ${euros(total)}. `:""}Toca num cartão para ver as datas em que pagou.</p>`;
   $("contaCartoes").innerHTML=contaEditMode
     ?`<h2>Quotas dos sócios</h2><p class="nota">Escolhe a data em cima e toca num furo para o picar. Toca no nome para corrigir datas ou mudar o nome.</p>${lista(todos)}`
     :(dev.length?`<h2>${dev.length===1?"Falta 1 sócio":`Faltam ${dev.length} sócios`}</h2>${dica}${lista(dev)}`:"")+(ok.length?`<h2>${dev.length?"Em dia":"Estão todos em dia"}</h2>${dev.length?"":dica}${lista(ok)}`:"");
